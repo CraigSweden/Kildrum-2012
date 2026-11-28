@@ -412,6 +412,8 @@
           </select>
           <p class="text-[11px] text-slate-400 mt-2">Choose a completed result or upcoming fixture to link this report to the exact match. Saving this report stores the graphic data only. Scores, league standings and scorers are changed online only when you press <b>Push current data online</b> in League &gt; Manage Results.</p>
           <p id="leagueMatchNote" class="text-[11px] mt-1 text-slate-400"></p>
+          <button type="button" id="lgSaveResultBtn" onclick="lgSaveReportToResults()" class="mt-3 w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-sports font-bold text-xs uppercase tracking-wider shadow-sm"><i class="fa-solid fa-floppy-disk"></i> Save score &amp; scorers to completed results</button>
+          <p class="text-[11px] text-slate-500 mt-1">Moves the linked fixture into Completed Results using the score and scorers entered here, so you don't have to type them again.</p>
         </div>
 
         <!-- Match Commentary / Summary -->
@@ -3922,6 +3924,62 @@ function lgMatchInit() {
   lgMatchPickerRefresh();
 }
 
+// One-click: save the score and scorers entered in Result & Match Report to the linked fixture/result.
+async function lgSaveReportToResults() {
+  if (!isUnlocked() || isParentLeagueView()) { alert('Only the administrator can enter a result. Unlock with your administrator token first.'); return; }
+  if (lg.mode === 'online' && !lg.admin) { alert('Only the league administrator can enter a result. Sign in as the league admin first.'); return; }
+  if (!lg.loaded) { alert('The league has not finished loading yet. Please try again in a moment.'); return; }
+  const isFixture = leagueFixtureId != null;
+  const linkId = isFixture ? Number(leagueFixtureId) : (leagueMatchId == null ? null : Number(leagueMatchId));
+  if (linkId == null) { alert('Choose the exact Kildrum fixture in "League Match" first, then enter the score and scorers.'); return; }
+  const target = isFixture ? (lg.fixtures || []).find(x => Number(x.id) === linkId) : lg.matches.find(x => Number(x.id) === linkId);
+  if (!target) { alert('The linked league match could not be found. Select it again.'); return; }
+  if (target.home !== LG_OWN_TEAM && target.away !== LG_OWN_TEAM) { alert('This is not a Kildrum Utd match.'); return; }
+  const k = parseInt(document.getElementById('homeScoreInput')?.value, 10);
+  const o = parseInt(document.getElementById('awayScoreInput')?.value, 10);
+  if (!Number.isInteger(k) || !Number.isInteger(o) || k < 0 || o < 0) { alert('Enter both scores (Kildrum and opposition) before saving.'); return; }
+  const scorers = normaliseGoalEvents(goalEvents).filter(g => g.scorer);
+  if (scorers.length !== k) {
+    alert(`Kildrum scored ${k}, but ${scorers.length} named scorer ${scorers.length === 1 ? 'entry is' : 'entries are'} entered in Goals & Assists. Please correct them and try again. Nothing has been saved.`);
+    return;
+  }
+  const kildrumHome = target.home === LG_OWN_TEAM;
+  const hg = kildrumHome ? k : o, ag = kildrumHome ? o : k;
+  if (isFixture && lg.matches.some(m => Number(m.id) === linkId)) { alert('That fixture ID is already used by a completed result. Nothing has been saved. Resolve the duplicate in Manage Results.'); return; }
+  const msg = `Save ${target.home} ${hg}-${ag} ${target.away} (${lgFmtDateLong(target.date)}) to Completed Results with ${scorers.length} Kildrum ${scorers.length === 1 ? 'scorer' : 'scorers'}?\n\n` +
+    (isFixture ? 'The fixture will move into Completed Results and the league table will include it.' : 'The existing completed result will be updated.') +
+    '\n\nIf you are signed in as the league admin you will then be asked to push it online.';
+  if (!confirm(msg)) return;
+  const backup = { matches: lg.matches, fixtures: lg.fixtures };
+  const record = isFixture
+    ? { id: target.id, date: target.date, home: target.home, away: target.away, hg, ag, scorers }
+    : { ...target, hg, ag, scorers };
+  if (isFixture) {
+    lg.matches = [...lg.matches, record];
+    lg.fixtures = (lg.fixtures || []).filter(f => Number(f.id) !== linkId);
+  } else {
+    lg.matches = lg.matches.map(m => Number(m.id) === linkId ? record : m);
+  }
+  const saved = await lgSave();
+  if (saved === false) {
+    lg.matches = backup.matches; lg.fixtures = backup.fixtures;
+    alert('The result could not be saved on this device, so nothing was changed.');
+    return;
+  }
+  // Re-link the report to the completed result and refresh everything.
+  leagueMatchId = linkId; leagueFixtureId = null; matchdayResultStaged = false;
+  if (typeof goalDrafts !== 'undefined') delete goalDrafts[linkId];
+  try { window.matchReportStore?.touch?.(); } catch (e) { /* non-critical */ }
+  if (typeof lgRenderAll === 'function') lgRenderAll();
+  lgMatchPickerRefresh();
+  if (lg.mode === 'online' && lg.admin && window.cloud?.password()) {
+    await lgPublish();
+  } else {
+    alert('Saved to Completed Results on this device. To publish it online, press "Push current data online" in League > Manage Results.');
+  }
+}
+window.lgSaveReportToResults = lgSaveReportToResults;
+
 // Manage Results additions update the on-device draft and report link only.
 function lgAfterResultChange(rec, isNew) {
   const ours = rec.home === LG_OWN_TEAM || rec.away === LG_OWN_TEAM;
@@ -4107,6 +4165,8 @@ function applyLock() {
   });
   const manageButton = document.querySelector('[data-lg="manage"]');
   if (manageButton) manageButton.classList.toggle('hidden', locked);
+  const saveResultBtn = document.getElementById('lgSaveResultBtn');
+  if (saveResultBtn) saveResultBtn.classList.toggle('hidden', locked || (typeof lg !== 'undefined' && lg.mode === 'online' && !lg.admin));
   const onLeague = document.getElementById('tabContentLeague').classList.contains('hidden') === false;
   const banner = document.getElementById('lockBanner');
   if (banner) banner.classList.toggle('hidden', !(locked && !onLeague && !parentView));
