@@ -2741,77 +2741,143 @@ function lgSlideBadge(team, size) {
   const ini = lgEsc(String(team || '?').slice(0, 2).toUpperCase());
   return `<span style="width:${size}px;height:${size}px;border-radius:50%;background:#1e293b;color:#94a3b8;font-weight:800;font-size:${Math.round(size * 0.36)}px;display:inline-flex;align-items:center;justify-content:center;flex:none">${ini}</span>`;
 }
-const LG_SLIDE = { W: 1920, H: 1080, PAD: 22, GAP: 14, HEADER: 54, BANNER: 214, LEFT: 1100 };
+const LG_SLIDE = { W: 1920, H: 1080, PAD: 22, GAP: 14, HEADER: 54, BANNER: 204, LEFT: 1100 };
+function lgShortDate(iso) {
+  const d = new Date(iso + 'T00:00:00');
+  return isNaN(d) ? '' : `${d.getDate()} ${NICE_MONTHS[d.getMonth()]}`;
+}
+// Head-to-head data for the graphic: direct meetings plus the five most recent common opponents (with match dates).
+function lgBuildSlideH2H(A, B) {
+  const meets = lg.matches.filter(m => (m.home === A && m.away === B) || (m.home === B && m.away === A)).sort((a, b) => a.date.localeCompare(b.date));
+  const sum = { w: 0, d: 0, l: 0, gf: 0, ga: 0 };
+  const meetings = meets.map(m => {
+    const aHome = m.home === A, gf = aHome ? m.hg : m.ag, ga = aHome ? m.ag : m.hg, res = lgResult(gf, ga);
+    sum[res.toLowerCase()]++; sum.gf += gf; sum.ga += ga;
+    return { date: m.date, home: m.home, away: m.away, hg: m.hg, ag: m.ag, res };
+  });
+  const byOpp = t => {
+    const o = {};
+    lgTeamMatches(t).forEach(m => { const home = m.home === t, opp = home ? m.away : m.home; (o[opp] = o[opp] || []).push({ date: m.date, score: `${home ? m.hg : m.ag}-${home ? m.ag : m.hg}` }); });
+    Object.values(o).forEach(list => list.sort((x, y) => y.date.localeCompare(x.date)));
+    return o;
+  };
+  const oa = byOpp(A), ob = byOpp(B);
+  const common = Object.keys(oa).filter(o => ob[o] && o !== A && o !== B)
+    .map(o => ({ opp: o, a: oa[o], b: ob[o], latest: [oa[o][0].date, ob[o][0].date].sort().pop() }))
+    .sort((x, y) => y.latest.localeCompare(x.latest) || x.opp.localeCompare(y.opp))
+    .slice(0, 5);
+  return { A, B, meetings, sum, common };
+}
+function lgSlideOthersHTML(d, fs, bs) {
+  const S = LG_SLIDE;
+  const rightW = S.W - S.PAD * 2 - S.LEFT - S.GAP;
+  const sideW = Math.floor((rightW - 32 - 28 - 2 * bs - 20 - (fs + 14)) / 2);
+  const n = d.otherFixtures.length;
+  if (!n) return `<div style="flex:1;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:22px;text-align:center">There are no other fixtures scheduled for this matchday.</div>`;
+  const nm = (t, right) => {
+    const f = Math.min(fs, Math.max(12, Math.floor(sideW / (String(t).length * 0.62))));
+    return `<span style="font-weight:600;font-size:${f}px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${right ? 'text-align:right;' : ''}">${lgEsc(t)}</span>`;
+  };
+  return d.otherFixtures.map(f => `<div style="flex:1 1 auto;max-height:104px;display:flex;align-items:center;gap:10px;padding:4px 14px;background:rgba(15,23,42,.8);border:1px solid #1e293b;border-radius:10px">
+      <div style="flex:1;min-width:0;display:flex;align-items:center;gap:10px">${lgSlideBadge(f.home, bs)}${nm(f.home, false)}</div>
+      <span style="flex:none;font-family:Montserrat,Inter,sans-serif;font-weight:900;font-size:${fs - 3}px;color:#f87171">VS</span>
+      <div style="flex:1;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:10px">${nm(f.away, true)}${lgSlideBadge(f.away, bs)}</div>
+    </div>`).join('');
+}
+function lgSlideH2HHTML(h) {
+  const dot = res => `<span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${res === 'W' ? '#10b981' : res === 'D' ? '#fbbf24' : '#ef4444'}"></span>`;
+  const nw = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+  const sub = 'font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.05em;font-weight:700;' + nw;
+  const shown = h.meetings.slice(-3);
+  const left = shown.length ? shown.map(m => `<div style="padding:4px 0;border-top:1px solid #1e293b">
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#94a3b8;white-space:nowrap"><span>${lgEsc(lgFmtDateLong(m.date))}</span>${dot(m.res)}</div>
+        <div style="font-size:15px;font-weight:600;${nw}">${lgEsc(m.home)} <b style="color:#fff;font-size:16px">${m.hg} - ${m.ag}</b> ${lgEsc(m.away)}</div></div>`).join('')
+      + `<div style="font-size:14px;color:#cbd5e1;margin-top:6px;${nw}">${lgEsc(h.A)}: <b>${h.sum.w}W ${h.sum.d}D ${h.sum.l}L</b>, goals ${h.sum.gf}-${h.sum.ga}</div>`
+    : `<div style="font-size:14px;color:#94a3b8;margin-top:6px">These two teams have not met yet.</div>`;
+  const cell = list => { const x = list[0]; return `<div style="font-size:16px;font-weight:700;white-space:nowrap;text-align:center">${x.score} <span style="font-size:12px;font-weight:500;color:#94a3b8">${lgEsc(lgShortDate(x.date))}${list.length > 1 ? ' +' + (list.length - 1) : ''}</span></div>`; };
+  const grid = 'display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:6px;align-items:center;';
+  const right = h.common.length ? `<div style="${grid}padding-bottom:3px"><div style="${sub}text-align:center">${lgEsc(h.A)}</div><div style="${sub}text-align:center">Opponent</div><div style="${sub}text-align:center">${lgEsc(h.B)}</div></div>`
+    + h.common.map(c => `<div style="${grid}padding:3px 0;border-top:1px solid #1e293b">${cell(c.a)}<div style="font-size:15px;color:#94a3b8;text-align:center;${nw}">${lgEsc(c.opp)}</div>${cell(c.b)}</div>`).join('')
+    : `<div style="font-size:14px;color:#94a3b8;margin-top:6px">No common opponents yet.</div>`;
+  const h4 = 'font-family:Montserrat,Inter,sans-serif;font-weight:800;color:#f87171;text-transform:uppercase;letter-spacing:.04em;font-size:14px;white-space:nowrap;margin-bottom:4px;';
+  return `<div style="display:flex;gap:18px">
+      <div style="width:318px;flex:none;min-width:0"><div style="${h4}">Direct meetings this season</div>${left}</div>
+      <div style="flex:1;min-width:0"><div style="${h4}">Common opponents &middot; last 5</div><div style="font-size:11px;color:#64748b;margin:-2px 0 4px;white-space:nowrap">Scores from each team's own view, with match dates</div>${right}</div>
+    </div>`;
+}
 function lgBuildThisWeekSlideHTML(d) {
   const S = LG_SLIDE;
   const bodyH = S.H - S.PAD * 2 - S.HEADER - S.BANNER - S.GAP * 2;
   const rightW = S.W - S.PAD * 2 - S.LEFT - S.GAP;
   const card = 'background:#020617;border:1px solid #1e293b;border-radius:16px;box-sizing:border-box;';
-  const h4 = 'font-family:Montserrat,Inter,sans-serif;font-weight:800;color:#f87171;text-transform:uppercase;letter-spacing:.08em;';
+  const h4 = 'font-family:Montserrat,Inter,sans-serif;font-weight:800;color:#f87171;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap;';
   const dot = r => `<span style="display:inline-block;width:19px;height:19px;border-radius:50%;margin-right:5px;background:${r.res === 'W' ? '#10b981' : r.res === 'D' ? '#fbbf24' : '#ef4444'}"></span>`;
   const rows = [d.homeRow, d.awayRow].filter(Boolean).map(r => {
     const gd = r.gd > 0 ? '+' + r.gd : String(r.gd);
     const own = r.team === LG_OWN_TEAM;
     return `<tr style="border-top:1px solid #1e293b;${own ? 'background:rgba(220,38,38,.12);' : ''}">
-      <td style="padding:12px 4px;text-align:center;font-weight:800;font-size:28px">${r.pos}</td>
-      <td style="padding:12px 6px"><div style="display:flex;align-items:center;gap:10px">${lgSlideBadge(r.team, 46)}<span style="font-weight:700;font-size:23px;line-height:1.1">${lgEsc(r.team)}</span></div></td>
-      <td style="padding:12px 4px;text-align:center;font-size:23px">${r.mp}</td>
-      <td style="padding:12px 4px;text-align:center;font-size:23px;white-space:nowrap">${r.w}-${r.d}-${r.l}</td>
-      <td style="padding:12px 4px;text-align:center;font-size:23px">${gd}</td>
-      <td style="padding:12px 4px;text-align:center;font-weight:800;font-size:28px">${r.pts}</td>
-      <td style="padding:12px 4px;white-space:nowrap">${(r.last5 || []).map(dot).join('') || '&mdash;'}</td></tr>`;
+      <td style="padding:8px 4px;text-align:center;font-weight:800;font-size:26px">${r.pos}</td>
+      <td style="padding:8px 6px"><div style="display:flex;align-items:center;gap:10px">${lgSlideBadge(r.team, 42)}<span style="font-weight:700;font-size:22px;line-height:1.1;white-space:nowrap">${lgEsc(r.team)}</span></div></td>
+      <td style="padding:8px 4px;text-align:center;font-size:22px">${r.mp}</td>
+      <td style="padding:8px 4px;text-align:center;font-size:22px;white-space:nowrap">${r.w}-${r.d}-${r.l}</td>
+      <td style="padding:8px 4px;text-align:center;font-size:22px">${gd}</td>
+      <td style="padding:8px 4px;text-align:center;font-weight:800;font-size:26px">${r.pts}</td>
+      <td style="padding:8px 4px;white-space:nowrap">${(r.last5 || []).map(dot).join('') || '&mdash;'}</td></tr>`;
   }).join('') || `<tr><td colspan="7" style="padding:18px;text-align:center;color:#94a3b8;font-size:22px">League positions are not yet available.</td></tr>`;
-  const th = 'padding:0 4px 8px;font-size:15px;color:#64748b;text-transform:uppercase;letter-spacing:.06em;font-weight:700;';
+  const th = 'padding:0 4px 6px;font-size:14px;color:#64748b;text-transform:uppercase;letter-spacing:.06em;font-weight:700;white-space:nowrap;';
   const n = d.otherFixtures.length;
-  const fs = n > 8 ? 17 : n > 6 ? 19 : 22;
-  const bs = n > 8 ? 30 : n > 6 ? 36 : 44;
-  const others = n ? d.otherFixtures.map(f => `<div style="flex:1 1 0;min-height:0;max-height:104px;display:flex;align-items:center;gap:10px;padding:0 14px;background:rgba(15,23,42,.8);border:1px solid #1e293b;border-radius:10px">
-      <div style="flex:1;min-width:0;display:flex;align-items:center;gap:10px">${lgSlideBadge(f.home, bs)}<span style="font-weight:600;font-size:${fs}px;line-height:1.1">${lgEsc(f.home)}</span></div>
-      <span style="flex:none;font-family:Montserrat,Inter,sans-serif;font-weight:900;font-size:${fs - 3}px;color:#f87171">VS</span>
-      <div style="flex:1;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:10px;text-align:right"><span style="font-weight:600;font-size:${fs}px;line-height:1.1">${lgEsc(f.away)}</span>${lgSlideBadge(f.away, bs)}</div>
-    </div>`).join('')
-    : `<div style="flex:1;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:22px;text-align:center">There are no other fixtures scheduled for this matchday.</div>`;
-  const squadFallback = `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;background:#0f172a;border-radius:12px"><div><div style="font-family:Montserrat,Inter,sans-serif;font-weight:900;font-size:64px;text-transform:uppercase;letter-spacing:.06em">Squad not selected</div><div style="margin-top:12px;font-size:26px;color:#94a3b8">The squad will be announced once it has been confirmed.</div></div></div>`;
+  const squadFallback = `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;background:#0f172a;border-radius:12px"><div><div style="font-family:Montserrat,Inter,sans-serif;font-weight:900;font-size:46px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap">Squad not selected</div><div style="margin-top:12px;font-size:22px;color:#94a3b8;white-space:nowrap">The squad will be announced once it has been confirmed.</div></div></div>`;
   const stageW = S.LEFT - 32, stageH = bodyH - 32 - 52;
+  const teamBlock = (team, label, ring) => {
+    const len = String(team).length, f = len > 20 ? 22 : len > 16 ? 25 : 28;
+    return `<div style="width:400px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center">
+        <div style="width:132px;height:132px;border-radius:50%;background:rgba(15,23,42,.85);border:3px solid ${ring};display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none">${lgSlideBadge(team, 112)}</div>
+        <div style="font-weight:800;font-size:${f}px;line-height:1.1;white-space:nowrap;text-align:center">${lgEsc(team)}</div><div style="font-size:15px;letter-spacing:.14em;text-transform:uppercase;color:#64748b;line-height:1">${label}</div>
+      </div>`;
+  };
   return `<div id="lgSlideRoot" style="width:${S.W}px;height:${S.H}px;box-sizing:border-box;padding:${S.PAD}px;display:flex;flex-direction:column;gap:${S.GAP}px;background:radial-gradient(circle at 50% 0%,#12203f 0%,#050b1c 55%,#020617 100%);color:#fff;font-family:Inter,sans-serif;overflow:hidden">
-    <div style="height:${S.HEADER}px;position:relative;display:flex;align-items:center;justify-content:space-between">
-      <div><div style="font-family:Montserrat,Inter,sans-serif;font-weight:800;font-size:34px;letter-spacing:.06em;text-transform:uppercase;line-height:1">This Week's Match</div><div style="font-size:17px;color:#7dd3fc;margin-top:5px">Next scheduled Kildrum league fixture</div></div>
-      <div style="position:absolute;left:50%;transform:translateX(-50%);background:#dc2626;border-radius:6px;padding:7px 26px;font-family:Montserrat,Inter,sans-serif;font-weight:900;font-size:24px;letter-spacing:.14em;text-transform:uppercase">${lgEsc(d.competitionLabel || 'CLYFA LEAGUE GAME')}</div>
-      <div style="font-size:16px;color:#64748b;font-style:italic">Generated by Kildrum Utd Media</div>
+    <div style="height:${S.HEADER}px;position:relative;display:flex;align-items:center;justify-content:space-between;flex:none">
+      <div style="white-space:nowrap"><div style="font-family:Montserrat,Inter,sans-serif;font-weight:800;font-size:30px;letter-spacing:.05em;text-transform:uppercase;line-height:1;white-space:nowrap">This Week's Match</div><div style="font-size:16px;color:#7dd3fc;margin-top:5px;white-space:nowrap">Next scheduled Kildrum league fixture</div></div>
+      <div style="position:absolute;left:50%;transform:translateX(-50%);background:#dc2626;border-radius:6px;padding:8px 36px;font-family:Montserrat,Inter,sans-serif;font-weight:900;font-size:22px;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap">${lgEsc(d.competitionLabel || 'CLYFA LEAGUE GAME')}</div>
+      <div style="font-size:16px;color:#64748b;font-style:italic;white-space:nowrap">Generated by Kildrum Utd Media</div>
     </div>
-    <div style="${card}height:${S.BANNER}px;display:flex;align-items:center;justify-content:space-between;padding:0 60px">
-      <div style="width:400px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center">
-        <div style="width:138px;height:138px;border-radius:50%;background:rgba(15,23,42,.85);border:3px solid rgba(239,68,68,.55);display:flex;align-items:center;justify-content:center;overflow:hidden">${lgSlideBadge(d.fixture.home, 118)}</div>
-        <div style="font-weight:800;font-size:28px;line-height:1.05">${lgEsc(d.fixture.home)}</div><div style="font-size:15px;letter-spacing:.14em;text-transform:uppercase;color:#64748b;margin-top:-4px">Home</div>
+    <div style="${card}height:${S.BANNER}px;display:flex;align-items:center;justify-content:space-between;padding:0 60px;flex:none">
+      ${teamBlock(d.fixture.home, 'Home', 'rgba(239,68,68,.55)')}
+      <div style="flex:1;text-align:center;white-space:nowrap">
+        <div style="font-family:Montserrat,Inter,sans-serif;font-weight:900;font-size:46px;color:#f87171;line-height:1">VS</div>
+        <div style="font-size:28px;color:#e2e8f0;margin-top:6px;font-weight:600">${lgEsc(d.dateText)}</div>
+        <div style="font-size:46px;font-weight:900;margin-top:2px;line-height:1.1">KO ${lgEsc(d.fixtureKickoff || 'TBC')}</div>
+        <div style="font-size:22px;color:#cbd5e1;margin-top:3px">${lgEsc(d.fixtureVenue || 'Venue to be confirmed')}</div>
       </div>
-      <div style="flex:1;text-align:center">
-        <div style="font-family:Montserrat,Inter,sans-serif;font-weight:900;font-size:50px;color:#f87171;line-height:1">VS</div>
-        <div style="font-size:30px;color:#e2e8f0;margin-top:8px;font-weight:600">${lgEsc(d.dateText)}</div>
-        <div style="font-size:50px;font-weight:900;margin-top:2px;line-height:1.1">KO ${lgEsc(d.fixtureKickoff || 'TBC')}</div>
-        <div style="font-size:24px;color:#cbd5e1;margin-top:4px">${lgEsc(d.fixtureVenue || 'Venue to be confirmed')}</div>
-      </div>
-      <div style="width:400px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center">
-        <div style="width:138px;height:138px;border-radius:50%;background:rgba(15,23,42,.85);border:3px solid rgba(100,116,139,.55);display:flex;align-items:center;justify-content:center;overflow:hidden">${lgSlideBadge(d.fixture.away, 118)}</div>
-        <div style="font-weight:800;font-size:28px;line-height:1.05">${lgEsc(d.fixture.away)}</div><div style="font-size:15px;letter-spacing:.14em;text-transform:uppercase;color:#64748b;margin-top:-4px">Away</div>
-      </div>
+      ${teamBlock(d.fixture.away, 'Away', 'rgba(100,116,139,.55)')}
     </div>
     <div style="display:flex;gap:${S.GAP}px;height:${bodyH}px">
-      <div style="${card}width:${S.LEFT}px;padding:16px;display:flex;flex-direction:column">
-        <div style="${h4}font-size:32px;height:52px;line-height:44px">Squad Announcement</div>
+      <div style="${card}width:${S.LEFT}px;padding:16px;display:flex;flex-direction:column;flex:none">
+        <div style="${h4}font-size:30px;height:52px;line-height:44px">Squad Announcement</div>
         <div id="lgSlideSquadStage" style="position:relative;width:${stageW}px;height:${stageH}px;overflow:hidden;border-radius:12px">${d.hasLinkedSquad ? '' : squadFallback}</div>
       </div>
-      <div style="width:${rightW}px;display:flex;flex-direction:column;gap:${S.GAP}px">
-        <div style="${card}padding:16px">
-          <div style="${h4}font-size:24px;margin-bottom:8px">League Table Positions</div>
+      <div style="width:${rightW}px;display:flex;flex-direction:column;gap:${S.GAP}px;min-height:0">
+        <div style="${card}padding:12px 16px;flex:none">
+          <div style="${h4}font-size:22px;margin-bottom:6px">League Table Positions</div>
           <table style="width:100%;border-collapse:collapse"><thead><tr><th style="${th}">Pos</th><th style="${th}text-align:left">Team</th><th style="${th}">MP</th><th style="${th}">W-D-L</th><th style="${th}">GD</th><th style="${th}">Pts</th><th style="${th}text-align:left">Form</th></tr></thead><tbody>${rows}</tbody></table>
         </div>
-        <div style="${card}padding:16px;flex:1;min-height:0;display:flex;flex-direction:column">
-          <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px"><span style="${h4}font-size:24px">Other Fixtures on Matchday</span><span style="font-size:16px;color:#64748b;text-transform:uppercase;letter-spacing:.06em">${n} fixture${n === 1 ? '' : 's'}</span></div>
-          <div style="flex:1;min-height:0;display:flex;flex-direction:column;gap:9px">${others}</div>
+        <div style="${card}padding:10px 16px;flex:none">${lgSlideH2HHTML(d.h2h)}</div>
+        <div style="${card}padding:12px 16px;flex:1;min-height:0;display:flex;flex-direction:column">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px;white-space:nowrap"><span style="${h4}font-size:22px">Other Fixtures on Match Day</span><span style="font-size:15px;color:#64748b;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap">${n} fixture${n === 1 ? '' : 's'}</span></div>
+          <div id="lgSlideOthers" style="flex:1;min-height:0;display:flex;flex-direction:column;gap:6px">${lgSlideOthersHTML(d, 20, 40)}</div>
         </div>
       </div>
     </div>
   </div>`;
+}
+// Shrink the other-fixtures rows until every row fits (names always stay on one line).
+function lgFitThisWeekOthers(host, d) {
+  const list = host.querySelector('#lgSlideOthers');
+  if (!list || !d.otherFixtures.length) return;
+  for (let fs = 22; fs >= 12; fs--) {
+    list.innerHTML = lgSlideOthersHTML(d, fs, Math.min(44, fs * 2));
+    if (list.scrollHeight <= list.clientHeight + 1) break;
+  }
 }
 // Fill the squad stage with the real squad graphic, scaled as large as the space allows.
 function lgFitThisWeekSquad(host, d) {
@@ -2831,6 +2897,11 @@ function lgFitThisWeekSquad(host, d) {
   stage.appendChild(wrap);
   scratch.remove();
   clone.style.margin = '0'; clone.style.maxWidth = 'none';
+  clone.querySelectorAll('p').forEach(el => {
+    const t = el.textContent.trim().toLowerCase();
+    if (t === 'squad not selected') { el.style.fontSize = '18px'; el.style.whiteSpace = 'nowrap'; el.style.lineHeight = '1.2'; }
+    else if (t.startsWith('the squad will be announced')) { el.style.fontSize = '11px'; el.style.whiteSpace = 'nowrap'; }
+  });
   let used = 0.5;
   for (let s = 1.8; s >= 0.5; s = Math.round((s - 0.05) * 100) / 100) {
     const W = stageW / s, H = stageH / s;
@@ -2856,6 +2927,7 @@ async function lgDownloadThisWeekImage() {
     document.body.appendChild(host);
     const slide = host.firstElementChild;
     lgFitThisWeekSquad(slide, d);
+    lgFitThisWeekOthers(slide, d);
     if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) { /* carry on */ } }
     const fontEmbedCSS = await getEmbedFontCSS();
     const opts = { width: LG_SLIDE.W, height: LG_SLIDE.H, pixelRatio: 1.5, cacheBust: false, backgroundColor: '#020617', fontEmbedCSS };
@@ -2950,7 +3022,7 @@ function lgRenderThisWeekMatch() {
   const hasLegacySquad = lgMatchdayMatchesFixture(md, fixture) && lgSquadHasSelection(md);
   const hasLinkedSquad = hasDedicatedSquad || hasLegacySquad;
   const canShowProgression = lg.matches.length > 0 && !!window.Chart;
-  window.lgThisWeekExport = { fixture, dateText, fixtureKickoff, fixtureVenue, competitionLabel, homeRow, awayRow, otherFixtures, hasLinkedSquad, hasDedicatedSquad, publishedSquad };
+  window.lgThisWeekExport = { fixture, dateText, fixtureKickoff, fixtureVenue, competitionLabel, homeRow, awayRow, otherFixtures, hasLinkedSquad, hasDedicatedSquad, publishedSquad, h2h: lgBuildSlideH2H(LG_OWN_TEAM, fixture.home === LG_OWN_TEAM ? fixture.away : fixture.home) };
   content.innerHTML = `
     <div class="relative flex flex-wrap items-center justify-between gap-2">
       <div><h3 class="font-sports font-extrabold text-sm text-white uppercase tracking-wider"><i class="fa-solid fa-calendar-days text-red-500 mr-1.5"></i> This Week's Match</h3>
