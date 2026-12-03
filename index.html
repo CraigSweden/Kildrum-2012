@@ -28,7 +28,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   
   <!-- Google Fonts for Sports Aesthetics -->
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Inter:wght@400;500;600;700&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
 
   <style>
     .app-logo-img { height: 44px; width: auto; display: block; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0,0,0,.45)); }
@@ -2108,7 +2108,7 @@
         }
       };
       const sheets = [
-        ['https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Inter:wght@400;500;600;700&display=swap', false],
+        ['https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Inter:wght@400;500;600;700&family=Caveat:wght@600;700&display=swap', false],
         ['https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css', true]
       ];
       _embedFontCssPromise = Promise.all(sheets.map(([h, t]) => inlineSheet(h, t)))
@@ -2929,6 +2929,285 @@ function lgFitThisWeekSquad(host, d) {
   }
   wrap.style.transform = `scale(${used})`;
 }
+// ---------- NEXT MATCH ADVERT (portrait poster for Facebook) ----------
+const LG_ADV_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const LG_ADV_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function lgAdvDateParts(iso) {
+  const d = new Date(iso + 'T00:00:00');
+  if (isNaN(d)) return { weekday: '', dayMonth: String(iso || '') };
+  const n = d.getDate(), v = n % 100;
+  const suf = (v >= 11 && v <= 13) ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th');
+  return { weekday: LG_ADV_DAYS[d.getDay()], dayMonth: `${n}${suf} ${LG_ADV_MONTHS[d.getMonth()]}` };
+}
+function lgAdvTime(t) {
+  const raw = String(t || '').trim();
+  const m = raw.match(/^(\d{1,2})[:.](\d{2})$/);
+  if (!m) return raw ? raw.toUpperCase() : 'TBC';
+  let h = Number(m[1]); const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12;
+  return `${h}.${m[2]}${ap}`;
+}
+function lgAdvWordCount(text) { return String(text || '').trim().split(/\s+/).filter(Boolean).length; }
+// Suggested comment (50 words or fewer, always includes the "come along and support" call).
+function lgAdvDefaultComment(d) {
+  const opp = d.fixture.home === LG_OWN_TEAM ? d.fixture.away : d.fixture.home;
+  const dp = lgAdvDateParts(d.fixture.date);
+  const own = [d.homeRow, d.awayRow].find(r => r && r.team === LG_OWN_TEAM);
+  const oth = [d.homeRow, d.awayRow].find(r => r && r.team === opp);
+  const venue = String(d.fixtureVenue || '').trim();
+  const parts = [`Kildrum Utd take on ${opp}${venue ? ' at ' + venue : ''} on ${dp.weekday} ${dp.dayMonth}.`];
+  if (own && oth && own.mp > 0 && oth.mp > 0) parts.push(`We sit ${lgOrdinal(own.pos)} on ${own.pts} points, they are ${lgOrdinal(oth.pos)} on ${oth.pts}, so it should be a cracker!`);
+  const tails = ['Come along and support the boys, bring the family and make some noise from the touchline. Come on Kildrum!', 'Come along and support the boys. Come on Kildrum!'];
+  for (const t of tails) { const txt = [...parts, t].join(' '); if (lgAdvWordCount(txt) <= 50) return txt; }
+  return `Come along and support the boys this ${dp.weekday}. Come on Kildrum!`;
+}
+function lgAdvDominantColor(src) {
+  const fallback = [37, 99, 235];
+  if (!src) return Promise.resolve(fallback);
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas'); c.width = c.height = 48;
+        const x = c.getContext('2d'); x.drawImage(img, 0, 0, 48, 48);
+        const px = x.getImageData(0, 0, 48, 48).data;
+        const bk = Array.from({ length: 12 }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
+        for (let i = 0; i < px.length; i += 4) {
+          if (px[i + 3] < 200) continue;
+          const r = px[i], g = px[i + 1], b = px[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b), dl = mx - mn;
+          const v = mx / 255, s = mx ? dl / mx : 0;
+          if (s < 0.35 || v < 0.25) continue;
+          let h = mx === r ? ((g - b) / dl) % 6 : mx === g ? (b - r) / dl + 2 : (r - g) / dl + 4;
+          h = (h * 60 + 360) % 360;
+          const w = s * v, k = bk[Math.floor(h / 30) % 12];
+          k.w += w; k.r += r * w; k.g += g * w; k.b += b * w;
+        }
+        let best = null; bk.forEach(k => { if (k.w > 0 && (!best || k.w > best.w)) best = k; });
+        let col = best ? [Math.round(best.r / best.w), Math.round(best.g / best.w), Math.round(best.b / best.w)] : fallback;
+        if (col[0] > 140 && col[1] < 90 && col[2] < 90) col = [30, 100, 200]; // keep it distinct from Kildrum red
+        resolve(col);
+      } catch (e) { resolve(fallback); }
+    };
+    img.onerror = () => resolve(fallback);
+    img.src = src;
+  });
+}
+// Hand-written look: every word sits slightly off the line, and the "come along and support" sentence is highlighted like a marker pen.
+function lgAdvHandwritten(text) {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  const clean = w => w.toLowerCase().replace(/[^a-z]/g, '');
+  const hl = new Array(words.length).fill(false);
+  for (let i = 0; i + 3 < words.length; i++) {
+    if (clean(words[i]) === 'come' && clean(words[i + 1]) === 'along' && clean(words[i + 2]) === 'and' && clean(words[i + 3]) === 'support') {
+      let j = i;
+      while (j < words.length) { hl[j] = true; if (/[.!?]$/.test(words[j]) && j >= i + 3) break; j++; }
+      break;
+    }
+  }
+  return words.map((w, i) => {
+    const rot = (((i * 37) % 7) - 3) * 0.6, ty = (((i * 53) % 5) - 2) * 1.6;
+    const mark = hl[i] ? 'background:linear-gradient(transparent 68%,rgba(250,204,21,.95) 68%,rgba(250,204,21,.95) 90%,transparent 90%);padding:0 .15em 0 .15em;margin-right:0;color:#fff;' : 'margin-right:.26em;';
+    return `<span style="display:inline-block;transform:rotate(${rot}deg) translateY(${ty}px);${mark}">${lgEsc(w)}</span>`;
+  }).join('');
+}
+function lgAdvBuildHTMLDynamic(d, comment, oppRGB) {
+  const W = 1080, H = 1350;
+  const mix = (c, to, t) => c.map((v, i) => Math.round(v + (to[i] - v) * t));
+  const css = (c, a) => a == null ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const oc = oppRGB, ocL = mix(oc, [255, 255, 255], 0.3), ocD = mix(oc, [0, 0, 0], 0.55);
+  const red = [220, 38, 38], redL = [248, 113, 113], redD = [110, 15, 15];
+  const own = LG_OWN_TEAM, opp = d.fixture.home === own ? d.fixture.away : d.fixture.home;
+  const dp = lgAdvDateParts(d.fixture.date);
+  const ko = lgAdvTime(d.fixtureKickoff);
+  const venue = String(d.fixtureVenue || '').trim() || 'Venue TBC';
+  const rowOwn = [d.homeRow, d.awayRow].find(r => r && r.team === own);
+  const rowOpp = [d.homeRow, d.awayRow].find(r => r && r.team === opp);
+  const F = "font-family:Montserrat,Inter,Arial,sans-serif;";
+  const HAND = "font-family:Caveat,'Segoe Print','Bradley Hand','Comic Sans MS',cursive;";
+  const fit = (max, min) => `data-fit="${max}:${min}"`;
+  const sparks = Array.from({ length: 46 }, (_, i) => {
+    const x = (i * 211) % 1080, y = (i * 137) % 980, r = 2 + (i % 4), o = 0.35 + (i % 5) * 0.12;
+    return i % 3 === 0
+      ? `<line x1="${x}" y1="${y}" x2="${x + 26 + (i % 5) * 8}" y2="${y - 46 - (i % 4) * 10}" stroke="rgba(255,236,160,${o})" stroke-width="${r}" stroke-linecap="round"/>`
+      : `<circle cx="${x}" cy="${y}" r="${r}" fill="rgba(255,255,255,${o})"/>`;
+  }).join('');
+  const burstPts = Array.from({ length: 28 }, (_, i) => { const a = (i / 28) * Math.PI * 2, r = i % 2 ? 108 : 168; return `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r).toFixed(1)}`; }).join(' ');
+  const icon = p => `<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none">${p}</svg>`;
+  const icCal = icon('<rect x="3" y="5" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/>');
+  const icClock = icon('<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>');
+  const icPin = icon('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>');
+  const teamBlock = (team, row, cx, top, tilt, c1, c2, glow) => `
+    <div style="position:absolute;left:${cx - 260}px;top:${top - 70}px;width:520px;height:520px;background:radial-gradient(circle,${glow} 0%,rgba(0,0,0,0) 62%);z-index:2"></div>
+    <div style="position:absolute;left:${cx - 190}px;top:${top}px;width:380px;height:370px;display:flex;align-items:center;justify-content:center;transform:rotate(${tilt}deg);filter:drop-shadow(0 18px 24px rgba(0,0,0,.7));z-index:4">${lgSlideBadge(team, 360)}</div>
+    <div style="position:absolute;left:${cx - 245}px;top:${top + 380}px;width:490px;text-align:center;z-index:5">
+      <div style="display:inline-block;transform:skewX(-10deg) rotate(${tilt / 3}deg);background:linear-gradient(90deg,${c1},${c2});padding:8px 34px;box-shadow:0 8px 20px rgba(0,0,0,.55);border-left:6px solid #fff">
+        <div ${fit(400, 24)} style="${F}display:inline-block;white-space:nowrap;font-weight:900;font-size:48px;line-height:1.1;text-transform:uppercase;text-shadow:0 3px 6px rgba(0,0,0,.55)">${lgEsc(team)}</div></div>
+      ${row ? `<div style="margin-top:12px"><div ${fit(450, 20)} style="${F}display:inline-block;white-space:nowrap;background:rgba(2,6,23,.82);border:2px solid #facc15;border-radius:999px;padding:5px 22px;font-weight:800;font-size:27px;letter-spacing:.04em;color:#facc15;text-transform:uppercase">${lgOrdinal(row.pos)} in the league &middot; ${row.pts} pts</div></div>` : ''}
+    </div>`;
+  return `<div id="lgAdvRoot" style="position:relative;width:${W}px;height:${H}px;overflow:hidden;background:#060a14;color:#fff;font-family:Inter,Arial,sans-serif">
+    <div class="hampden-photo" style="position:absolute;left:0;top:0;width:${W}px;height:${H}px;background-size:auto 100%;background-position:52% 100%"></div>
+    <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,8,18,.8) 0%,rgba(4,8,18,.3) 30%,rgba(4,8,18,.12) 58%,rgba(4,8,18,.72) 100%)"></div>
+    <div style="position:absolute;inset:0;clip-path:polygon(0 0,650px 0,430px ${H}px,0 ${H}px);background:linear-gradient(165deg,${css(redL, .5)} 0%,${css(red, .36)} 45%,${css(redD, .5)} 100%)"></div>
+    <div style="position:absolute;inset:0;clip-path:polygon(672px 0,${W}px 0,${W}px ${H}px,452px ${H}px);background:linear-gradient(195deg,${css(ocL, .48)} 0%,${css(oc, .36)} 45%,${css(ocD, .55)} 100%)"></div>
+    <div style="position:absolute;inset:0;clip-path:polygon(650px 0,672px 0,452px ${H}px,430px ${H}px);background:#fff;filter:drop-shadow(0 0 18px #fff)"></div>
+    <svg width="${W}" height="${H}" style="position:absolute;left:0;top:0"><defs><linearGradient id="adRay" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+      <polygon points="60,0 190,0 520,980 330,980" fill="url(#adRay)" opacity=".5"/><polygon points="330,0 440,0 760,900 600,900" fill="url(#adRay)" opacity=".38"/>
+      <polygon points="1020,0 900,0 560,980 760,980" fill="url(#adRay)" opacity=".5"/><polygon points="760,0 650,0 380,900 530,900" fill="url(#adRay)" opacity=".3"/>${sparks}</svg>
+    <div style="position:absolute;left:-80px;top:70px;width:1240px;height:96px;transform:rotate(-7deg);background:linear-gradient(90deg,${css(red, .9)} 0%,${css(red, .9)} 48%,${css(oc, .9)} 52%,${css(oc, .9)} 100%);border-top:3px solid rgba(255,255,255,.8);border-bottom:3px solid rgba(255,255,255,.8);z-index:2"></div>
+    <div style="position:absolute;left:0;top:14px;width:${W}px;text-align:center;z-index:6"><div ${fit(1000, 90)} style="${F}display:inline-block;white-space:nowrap;font-weight:900;font-size:176px;line-height:1;letter-spacing:-5px;text-transform:uppercase;transform:skewX(-12deg) rotate(-5deg);color:#fff;text-shadow:7px 7px 0 ${css(redD)},-4px -3px 0 rgba(220,38,38,.9),0 0 46px rgba(255,255,255,.4)">MATCHDAY</div></div>
+    <div style="position:absolute;left:0;top:222px;width:${W}px;text-align:center;z-index:6"><div ${fit(780, 24)} style="${F}display:inline-block;white-space:nowrap;background:linear-gradient(#27272a,#09090b);border:4px solid #facc15;padding:7px 52px;font-weight:900;font-size:48px;line-height:1.1;letter-spacing:.05em;text-transform:uppercase;color:#facc15;transform:skewX(-10deg) rotate(-2deg);box-shadow:0 0 30px rgba(250,204,21,.55)">${lgEsc(d.competitionLabel || 'League Game')}</div></div>
+    ${teamBlock(own, rowOwn, 285, 335, -6, css(red), css(redD), css(red, .6))}
+    ${teamBlock(opp, rowOpp, 795, 300, 6, css(oc), css(ocD), css(ocL, .55))}
+    <svg viewBox="-190 -190 380 380" width="330" height="330" style="position:absolute;left:375px;top:365px;z-index:7;transform:rotate(9deg);filter:drop-shadow(0 10px 18px rgba(0,0,0,.65))"><defs><linearGradient id="adBurst" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fde047"/><stop offset="1" stop-color="#ea580c"/></linearGradient></defs><polygon points="${burstPts}" fill="url(#adBurst)" stroke="#fff" stroke-width="7" stroke-linejoin="round"/></svg>
+    <div style="position:absolute;left:0;top:446px;width:${W}px;text-align:center;z-index:8;${F}font-weight:900;font-size:150px;line-height:1;font-style:italic;transform:skewX(-10deg) rotate(-5deg);color:#fff;text-shadow:6px 6px 0 #111827,0 0 24px rgba(0,0,0,.45)">VS</div>
+    <div style="position:absolute;left:50px;top:918px;width:980px;height:116px;box-sizing:border-box;background:linear-gradient(90deg,rgba(2,6,23,.92),rgba(15,23,42,.88));border:3px solid #facc15;border-radius:14px;display:flex;align-items:center;z-index:9;transform:rotate(-1.6deg);box-shadow:0 14px 30px rgba(0,0,0,.55);${F}">
+      <div style="width:330px;display:flex;align-items:center;gap:14px;padding-left:24px;box-sizing:border-box">${icCal}<div style="min-width:0;white-space:nowrap"><div style="font-size:21px;font-weight:700;letter-spacing:.06em;color:#cbd5e1;text-transform:uppercase">${lgEsc(dp.weekday)}</div><div ${fit(230, 20)} style="display:inline-block;font-size:34px;font-weight:900;text-transform:uppercase;line-height:1.1;color:#facc15">${lgEsc(dp.dayMonth)}</div></div></div>
+      <div style="width:2px;height:70px;background:rgba(255,255,255,.25)"></div>
+      <div style="width:270px;display:flex;align-items:center;gap:14px;padding-left:24px;box-sizing:border-box">${icClock}<div style="white-space:nowrap"><div style="font-size:21px;font-weight:700;letter-spacing:.06em;color:#cbd5e1">KO TIME</div><div style="font-size:38px;font-weight:900;line-height:1.1;color:#facc15">${lgEsc(ko)}</div></div></div>
+      <div style="width:2px;height:70px;background:rgba(255,255,255,.25)"></div>
+      <div style="flex:1;display:flex;align-items:center;gap:14px;padding-left:22px;padding-right:12px;box-sizing:border-box;min-width:0">${icPin}<div data-fith="80" style="font-size:28px;font-weight:900;line-height:1.1;text-transform:uppercase;color:#facc15;overflow:hidden">${lgEsc(venue)}</div></div>
+    </div>
+    <div style="position:absolute;left:44px;top:1082px;width:992px;height:236px;box-sizing:border-box;z-index:9;transform:rotate(1.2deg);background:linear-gradient(135deg,rgba(2,6,23,.84),rgba(15,23,42,.78));border:3px dashed rgba(255,255,255,.55);border-radius:22px 34px 22px 38px;padding:16px 34px;display:flex;align-items:center;box-shadow:0 14px 30px rgba(0,0,0,.5)">
+      <svg width="64" height="64" viewBox="0 0 64 64" style="position:absolute;right:16px;top:-30px;transform:rotate(12deg)"><polygon points="32,3 40,24 62,25 45,39 51,61 32,48 13,61 19,39 2,25 24,24" fill="#facc15" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>
+      <div data-fith="204" style="${HAND}font-weight:700;font-size:46px;line-height:1.14;color:#f8fafc;overflow:hidden;text-shadow:0 2px 4px rgba(0,0,0,.6);width:100%">${lgAdvHandwritten(comment)}</div>
+    </div>
+  </div>`;
+}
+function lgAdvBuildHTMLClassic(d, comment, oppRGB) {
+  const W = 1080, H = 1350;
+  const mix = (c, to, t) => c.map((v, i) => Math.round(v + (to[i] - v) * t));
+  const css = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+  const oc = oppRGB, ocL = mix(oc, [255, 255, 255], 0.25), ocD = mix(oc, [0, 0, 0], 0.62);
+  const own = LG_OWN_TEAM, opp = d.fixture.home === own ? d.fixture.away : d.fixture.home;
+  const ownAtHome = d.fixture.home === own;
+  const dp = lgAdvDateParts(d.fixture.date);
+  const ko = lgAdvTime(d.fixtureKickoff);
+  const venue = String(d.fixtureVenue || '').trim() || 'Venue TBC';
+  const rowOwn = [d.homeRow, d.awayRow].find(r => r && r.team === own);
+  const rowOpp = [d.homeRow, d.awayRow].find(r => r && r.team === opp);
+  const F = "font-family:Montserrat,Inter,Arial,sans-serif;";
+  const fit = (max, min) => `data-fit="${max}:${min}"`;
+  const streaks = Array.from({ length: 34 }, (_, i) => {
+    const x = (i * 37) % 1080, y = (i * 91) % 900, len = 120 + (i * 53) % 300;
+    return `<line x1="${x}" y1="${y}" x2="${x + len * 0.35}" y2="${y + len}" stroke="rgba(255,255,255,${0.04 + (i % 5) * 0.012})" stroke-width="${2 + (i % 4)}"/>`;
+  }).join('');
+  const ball = `<svg viewBox="-100 -100 200 200" width="190" height="190" style="position:absolute;left:445px;top:1222px;z-index:1;filter:drop-shadow(0 12px 14px rgba(0,0,0,.55))"><defs><radialGradient id="adB" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#b8bec8"/></radialGradient></defs><circle r="96" fill="url(#adB)" stroke="#1f2937" stroke-width="4"/><polygon points="0,-34 32,-10 20,28 -20,28 -32,-10" fill="#111827"/><g fill="#111827"><polygon points="0,-96 -22,-70 22,-70"/><polygon points="92,-30 66,-26 76,4 96,-8"/><polygon points="58,78 38,56 70,46 82,64"/><polygon points="-58,78 -38,56 -70,46 -82,64"/><polygon points="-92,-30 -66,-26 -76,4 -96,-8"/></g><g stroke="#111827" stroke-width="3" fill="none"><line x1="0" y1="-34" x2="0" y2="-68"/><line x1="32" y1="-10" x2="66" y2="-26"/><line x1="20" y1="28" x2="40" y2="55"/><line x1="-20" y1="28" x2="-40" y2="55"/><line x1="-32" y1="-10" x2="-66" y2="-26"/></g></svg>`;
+  const icon = p => `<svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none">${p}</svg>`;
+  const icCal = icon('<rect x="3" y="5" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/>');
+  const icClock = icon('<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>');
+  const icPin = icon('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>');
+  const nameBlock = (team, sub, cx, glow) => `<div style="position:absolute;left:${cx - 240}px;top:652px;width:480px;text-align:center">
+      <div ${fit(460, 26)} style="${F}display:inline-block;white-space:nowrap;font-weight:900;font-size:52px;line-height:1.05;text-transform:uppercase;text-shadow:0 4px 10px rgba(0,0,0,.6)">${lgEsc(team)}</div>
+      <div style="margin:8px auto 0;display:inline-block;${F}font-weight:800;font-size:24px;letter-spacing:.3em;color:#e5e7eb;padding-bottom:6px;border-bottom:4px solid ${glow}">${sub}</div></div>`;
+  const band = (rowOwn || rowOpp) ? `<div style="position:absolute;left:-120px;top:808px;width:1320px;height:118px;transform:rotate(-4deg);background:linear-gradient(90deg,#7f1d1d 0%,#dc2626 34%,${css(ocD)} 62%,${css(oc)} 100%);border-top:4px solid #facc15;border-bottom:4px solid #facc15;box-shadow:0 10px 30px rgba(0,0,0,.55);z-index:2">
+      <div style="position:absolute;left:175px;right:175px;top:0;bottom:0;display:flex;align-items:center;justify-content:space-between;${F}">
+        <div style="width:340px;text-align:left;white-space:nowrap"><span style="font-weight:900;font-size:54px;color:#facc15">${rowOwn ? lgOrdinal(rowOwn.pos).toUpperCase() : '-'}</span> <span ${fit(215, 15)} style="display:inline-block;vertical-align:middle;font-weight:800;font-size:25px;text-transform:uppercase">${lgEsc(own)}<br><span style="font-weight:600;font-size:20px;color:#fde68a">${rowOwn ? rowOwn.pts + ' PTS' : ''}</span></span></div>
+        <div style="flex:none;background:#0b1020;border:3px solid #facc15;border-radius:999px;padding:8px 18px;font-weight:900;font-size:20px;letter-spacing:.1em;white-space:nowrap;color:#facc15">LEAGUE POSITIONS</div>
+        <div style="width:340px;text-align:right;white-space:nowrap"><span ${fit(215, 15)} style="display:inline-block;vertical-align:middle;font-weight:800;font-size:25px;text-transform:uppercase;text-align:right">${lgEsc(opp)}<br><span style="font-weight:600;font-size:20px;color:#fde68a">${rowOpp ? rowOpp.pts + ' PTS' : ''}</span></span> <span style="font-weight:900;font-size:54px;color:#facc15">${rowOpp ? lgOrdinal(rowOpp.pos).toUpperCase() : '-'}</span></div>
+      </div></div>` : '';
+  return `<div id="lgAdvRoot" style="position:relative;width:${W}px;height:${H}px;overflow:hidden;background:#060a14;color:#fff;font-family:Inter,Arial,sans-serif">
+    <div class="hampden-photo" style="position:absolute;left:0;top:0;width:${W}px;height:${H}px;background-size:cover;background-position:52% 50%"></div>
+    <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,8,18,.78) 0%,rgba(4,8,18,.3) 32%,rgba(4,8,18,.12) 60%,rgba(4,8,18,.7) 100%)"></div>
+    <div style="position:absolute;left:0;top:0;width:${W}px;height:${H}px;clip-path:polygon(0 0,650px 0,370px ${H}px,0 ${H}px);background:linear-gradient(160deg,#f87171 0%,#b91c1c 38%,#450a0a 100%);opacity:.6"></div>
+    <div style="position:absolute;left:0;top:0;width:${W}px;height:${H}px;clip-path:polygon(670px 0,1080px 0,1080px ${H}px,390px ${H}px);background:linear-gradient(200deg,${css(ocL)} 0%,${css(oc)} 40%,${css(ocD)} 100%);opacity:.6"></div>
+    <svg width="${W}" height="1060" style="position:absolute;left:0;top:0">${streaks}</svg>
+    <div style="position:absolute;left:0;top:0;width:${W}px;height:${H}px;background:radial-gradient(ellipse at 50% 38%,rgba(6,10,20,0) 40%,rgba(6,10,20,.5) 100%)"></div>
+    <div style="position:absolute;left:-60px;top:760px;width:260px;height:260px;background:radial-gradient(circle,rgba(255,255,255,.55) 0%,rgba(255,255,255,0) 65%)"></div>
+    <div style="position:absolute;left:880px;top:760px;width:260px;height:260px;background:radial-gradient(circle,rgba(255,255,255,.55) 0%,rgba(255,255,255,0) 65%)"></div>
+    <div style="position:absolute;left:0;top:22px;width:${W}px;text-align:center;z-index:3"><div ${fit(980, 80)} style="${F}display:inline-block;white-space:nowrap;font-weight:900;font-size:168px;line-height:1;letter-spacing:-4px;text-transform:uppercase;transform:skewX(-10deg) rotate(-3deg);text-shadow:0 8px 0 rgba(0,0,0,.5),0 0 38px rgba(255,255,255,.28),-4px -2px 0 rgba(220,38,38,.9)">MATCHDAY</div></div>
+    <div style="position:absolute;left:0;top:206px;width:${W}px;text-align:center;z-index:3"><div ${fit(760, 26)} style="${F}display:inline-block;white-space:nowrap;background:linear-gradient(#18181b,#0a0a0a);border:5px solid #facc15;padding:8px 54px;font-weight:900;font-size:50px;line-height:1.1;letter-spacing:.04em;text-transform:uppercase;color:#facc15;transform:skewX(-8deg);box-shadow:0 0 28px rgba(250,204,21,.45)">${lgEsc(d.competitionLabel || 'League Game')}</div></div>
+    <div style="position:absolute;left:100px;top:322px;width:340px;height:320px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 12px 22px rgba(0,0,0,.6))">${lgSlideBadge(own, 320)}</div>
+    <div style="position:absolute;left:640px;top:322px;width:340px;height:320px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 12px 22px rgba(0,0,0,.6))">${lgSlideBadge(opp, 320)}</div>
+    <div style="position:absolute;left:0;top:405px;width:${W}px;text-align:center;${F}font-weight:900;font-size:140px;line-height:1;font-style:italic;transform:skewX(-8deg);text-shadow:0 6px 0 rgba(0,0,0,.5),0 0 30px rgba(255,255,255,.35)">VS</div>
+    ${nameBlock(own, ownAtHome ? 'HOME' : 'AWAY', 270, '#ef4444')}
+    ${nameBlock(opp, ownAtHome ? 'AWAY' : 'HOME', 810, css(ocL))}
+    ${band}
+    <div style="position:absolute;left:60px;top:948px;width:960px;height:112px;box-sizing:border-box;background:rgba(2,6,23,.84);border:2px solid rgba(255,255,255,.2);border-radius:14px;display:flex;align-items:center;z-index:3;${F}">
+      <div style="width:330px;display:flex;align-items:center;gap:14px;padding-left:24px;box-sizing:border-box">${icCal}<div style="min-width:0;white-space:nowrap"><div style="font-size:21px;font-weight:700;letter-spacing:.06em;color:#cbd5e1;text-transform:uppercase">${lgEsc(dp.weekday)}</div><div ${fit(230, 20)} style="display:inline-block;font-size:34px;font-weight:900;text-transform:uppercase;line-height:1.1;color:#facc15">${lgEsc(dp.dayMonth)}</div></div></div>
+      <div style="width:2px;height:70px;background:rgba(255,255,255,.2)"></div>
+      <div style="width:270px;display:flex;align-items:center;gap:14px;padding-left:24px;box-sizing:border-box">${icClock}<div style="white-space:nowrap"><div style="font-size:21px;font-weight:700;letter-spacing:.06em;color:#cbd5e1">KO TIME</div><div style="font-size:38px;font-weight:900;line-height:1.1;color:#facc15">${lgEsc(ko)}</div></div></div>
+      <div style="width:2px;height:70px;background:rgba(255,255,255,.2)"></div>
+      <div style="flex:1;display:flex;align-items:center;gap:14px;padding-left:22px;padding-right:10px;box-sizing:border-box;min-width:0">${icPin}<div ${fit(0, 18)} data-fith="76" style="font-size:28px;font-weight:900;line-height:1.1;text-transform:uppercase;color:#facc15;overflow:hidden">${lgEsc(venue)}</div></div>
+    </div>
+    <div style="position:absolute;left:60px;top:1076px;width:960px;height:256px;box-sizing:border-box;background:rgba(2,6,23,.8);border-left:8px solid #dc2626;border-radius:12px;padding:16px 30px;z-index:3;display:flex;align-items:center">
+      <div data-fith="224" style="font-size:44px;line-height:1.24;font-weight:600;color:#f1f5f9;overflow:hidden;width:100%">${lgEsc(comment)}</div>
+    </div>
+    <div style="position:absolute;left:0;right:0;bottom:12px;text-align:center;z-index:3;${F}font-size:20px;font-weight:800;letter-spacing:.18em;color:rgba(255,255,255,.85);text-shadow:0 2px 6px rgba(0,0,0,.7)"></div>
+  </div>`;
+}
+function lgAdvBuildHTML(d, comment, oppRGB, style) { return style === 'dynamic' ? lgAdvBuildHTMLDynamic(d, comment, oppRGB) : lgAdvBuildHTMLClassic(d, comment, oppRGB); }
+function lgAdvFit(root) {
+  root.querySelectorAll('[data-fit]').forEach(el => {
+    const [max, min] = el.getAttribute('data-fit').split(':').map(Number);
+    const hLimit = Number(el.getAttribute('data-fith')) || 0;
+    let fs = parseFloat(el.style.fontSize) || 24;
+    if (max) { while (el.scrollWidth > max && fs > min) { fs -= 2; el.style.fontSize = fs + 'px'; } }
+    else if (hLimit) { while (el.scrollHeight > hLimit && fs > min) { fs -= 1; el.style.fontSize = fs + 'px'; } }
+  });
+  root.querySelectorAll('[data-fith]:not([data-fit])').forEach(el => {
+    const lim = Number(el.getAttribute('data-fith')); let fs = parseFloat(el.style.fontSize) || 24;
+    while (el.scrollHeight > lim && fs > 15) { fs -= 1; el.style.fontSize = fs + 'px'; }
+  });
+}
+async function lgAdvRenderPNG(d, comment, style) {
+  const own = LG_OWN_TEAM, opp = d.fixture.home === own ? d.fixture.away : d.fixture.home;
+  const rgb = await lgAdvDominantColor(lgTeamBadgeSource(opp));
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;left:-4000px;top:0;width:1080px;height:1350px;pointer-events:none;';
+  try {
+    host.innerHTML = lgAdvBuildHTML(d, comment, rgb, style);
+    document.body.appendChild(host);
+    const root = host.firstElementChild;
+    lgAdvFit(root);
+    if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) { /* carry on */ } }
+    const fontEmbedCSS = await getEmbedFontCSS();
+    const opts = { width: 1080, height: 1350, pixelRatio: 1.5, cacheBust: false, backgroundColor: '#060a14', fontEmbedCSS };
+    await htmlToImage.toPng(root, opts);
+    return await htmlToImage.toPng(root, opts);
+  } finally { host.remove(); }
+}
+function lgOpenAdvertDialog() {
+  const d = window.lgThisWeekExport;
+  if (!d) { alert('There is no upcoming fixture to create an advert for.'); return; }
+  if (!window.htmlToImage) { alert('The image tools have not loaded. Please check your connection and try again.'); return; }
+  document.getElementById('lgAdvertModal')?.remove();
+  const suggestion = lgAdvDefaultComment(d);
+  const modal = document.createElement('div');
+  modal.id = 'lgAdvertModal';
+  modal.style.cssText = 'position:fixed;inset:0;z-index:80;background:rgba(2,6,23,.82);display:flex;align-items:flex-start;justify-content:center;padding:12px;overflow:auto;';
+  modal.innerHTML = `<div style="width:100%;max-width:560px;background:#0f172a;border:1px solid #334155;border-radius:14px;padding:16px;margin:auto 0;color:#e2e8f0;font-family:Inter,sans-serif">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <h3 style="font-family:Montserrat,Inter,sans-serif;font-weight:800;font-size:15px;letter-spacing:.06em;text-transform:uppercase;color:#f87171;margin:0">Next match advert</h3>
+      <button type="button" id="lgAdvClose" style="background:#1e293b;border:1px solid #334155;color:#cbd5e1;border-radius:8px;padding:4px 10px;font-size:12px;cursor:pointer">Close</button></div>
+    <p style="font-size:12px;color:#94a3b8;margin:8px 0">${lgEsc(d.fixture.home)} v ${lgEsc(d.fixture.away)} &middot; ${lgEsc(d.dateText)}. Add a short message for the poster (50 words or fewer). It should include a &ldquo;Come along and support&rdquo; call.</p>
+    <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:#94a3b8;margin-bottom:8px">Style
+      <select id="lgAdvStyle" style="flex:1;background:#020617;border:1px solid #334155;border-radius:8px;color:#fff;padding:6px 8px;font-size:13px"><option value="classic">Classic (stadium background)</option><option value="dynamic">Dynamic (hand-written note, league chips)</option></select></label>
+    <textarea id="lgAdvText" rows="5" style="width:100%;box-sizing:border-box;background:#020617;border:1px solid #334155;border-radius:8px;color:#fff;padding:10px;font-size:14px;line-height:1.4;font-family:Inter,sans-serif">${lgEsc(suggestion)}</textarea>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:12px"><span id="lgAdvCount" style="color:#94a3b8"></span><button type="button" id="lgAdvReset" style="background:none;border:none;color:#7dd3fc;cursor:pointer;font-size:12px;text-decoration:underline">Reset suggested text</button></div>
+    <button type="button" id="lgAdvCreate" style="margin-top:12px;width:100%;background:#dc2626;color:#fff;border:none;border-radius:8px;padding:10px;font-family:Montserrat,Inter,sans-serif;font-weight:800;font-size:13px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer">Create advert</button>
+    <div id="lgAdvResult" style="margin-top:12px;text-align:center"></div></div>`;
+  document.body.appendChild(modal);
+  const ta = modal.querySelector('#lgAdvText'), count = modal.querySelector('#lgAdvCount'), create = modal.querySelector('#lgAdvCreate'), result = modal.querySelector('#lgAdvResult');
+  const upd = () => { const n = lgAdvWordCount(ta.value); count.textContent = `${n} / 50 words`; count.style.color = n > 50 ? '#f87171' : '#94a3b8'; };
+  ta.addEventListener('input', upd); upd();
+  modal.querySelector('#lgAdvReset').onclick = () => { ta.value = suggestion; upd(); };
+  modal.querySelector('#lgAdvClose').onclick = () => modal.remove();
+  modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
+  create.onclick = async () => {
+    const text = ta.value.trim();
+    const n = lgAdvWordCount(text);
+    if (!text) { alert('Please add a short message for the advert.'); return; }
+    if (n > 50) { alert(`Please keep the message to 50 words or fewer. It is currently ${n}.`); return; }
+    const orig = create.textContent; create.disabled = true; create.textContent = 'Creating...';
+    try {
+      const url = await lgAdvRenderPNG(d, text, modal.querySelector('#lgAdvStyle').value);
+      const file = `Kildrum-Match-Advert-${d.fixture.date || Date.now()}.png`;
+      result.innerHTML = `<img src="${url}" alt="Match advert preview" style="width:100%;max-width:420px;border-radius:10px;border:1px solid #334155"><div style="margin-top:10px"><a href="${url}" download="${file}" style="display:inline-block;background:#059669;color:#fff;text-decoration:none;border-radius:8px;padding:10px 18px;font-family:Montserrat,Inter,sans-serif;font-weight:800;font-size:13px;letter-spacing:.06em;text-transform:uppercase">Download PNG</a></div><p style="font-size:11px;color:#94a3b8;margin:8px 0 0">Edit the text above and press Create advert again to update it.</p>`;
+    } catch (e) { console.error(e); alert('Could not create the advert.'); }
+    finally { create.disabled = false; create.textContent = orig; }
+  };
+}
+window.lgOpenAdvertDialog = lgOpenAdvertDialog;
+
 async function lgDownloadThisWeekImage() {
   const d = window.lgThisWeekExport;
   const btn = document.getElementById('lgThisWeekImgBtn');
@@ -3044,7 +3323,7 @@ function lgRenderThisWeekMatch() {
       <div><h3 class="font-sports font-extrabold text-sm text-white uppercase tracking-wider"><i class="fa-solid fa-calendar-days text-red-500 mr-1.5"></i> This Week's Match</h3>
         <p class="text-[11px] text-slate-400 mt-0.5">Next scheduled Kildrum league fixture</p></div>
       <span class="inline-block mx-auto sm:mx-0 sm:absolute sm:left-1/2 sm:-translate-x-1/2 px-3 py-0.5 bg-red-600/90 text-white font-sports font-black text-[10px] sm:text-xs tracking-widest uppercase rounded shadow-sm">${lgEsc(competitionLabel || 'CLYFA LEAGUE GAME')}</span>
-      <button type="button" id="lgThisWeekImgBtn" onclick="lgDownloadThisWeekImage()" title="Download a single landscape image of this section to share on WhatsApp" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-red-600 hover:bg-red-500 text-white font-sports font-bold text-[10px] sm:text-xs uppercase tracking-wider shadow-sm"><i class="fa-solid fa-download"></i> Download image</button>
+      <div class="flex flex-wrap items-center gap-2"><button type="button" id="lgThisWeekImgBtn" onclick="lgDownloadThisWeekImage()" title="Download a single landscape image of this section to share on WhatsApp" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-red-600 hover:bg-red-500 text-white font-sports font-bold text-[10px] sm:text-xs uppercase tracking-wider shadow-sm"><i class="fa-solid fa-download"></i> Download image</button><button type="button" id="lgAdvertBtn" onclick="lgOpenAdvertDialog()" title="Create a portrait match announcement poster for Facebook" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-900 font-sports font-bold text-[10px] sm:text-xs uppercase tracking-wider shadow-sm"><i class="fa-solid fa-bullhorn"></i> Generate next match advert</button></div>
     </div>
     <div class="bg-slate-950 border border-slate-800 rounded-lg p-3 sm:p-4">
       <div class="flex items-center justify-between gap-2 sm:gap-4">
