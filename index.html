@@ -3021,6 +3021,9 @@ function lgAdvBuildHTMLDynamic(d, comment, oppRGB) {
   const venue = String(d.fixtureVenue || '').trim() || 'Venue TBC';
   const rowOwn = [d.homeRow, d.awayRow].find(r => r && r.team === own);
   const rowOpp = [d.homeRow, d.awayRow].find(r => r && r.team === opp);
+  const lTeam = d.fixture.home, rTeam = d.fixture.away, leftIsOwn = d.fixture.home === own;
+  const rowL = [d.homeRow, d.awayRow].find(r => r && r.team === lTeam);
+  const rowR = [d.homeRow, d.awayRow].find(r => r && r.team === rTeam);
   const F = "font-family:Montserrat,Inter,Arial,sans-serif;";
   const HAND = "font-family:Caveat,'Segoe Print','Bradley Hand','Comic Sans MS',cursive;";
   const fit = (max, min) => `data-fit="${max}:${min}"`;
@@ -3046,17 +3049,17 @@ function lgAdvBuildHTMLDynamic(d, comment, oppRGB) {
   return `<div id="lgAdvRoot" style="position:relative;width:${W}px;height:${H}px;overflow:hidden;background:#060a14;color:#fff;font-family:Inter,Arial,sans-serif">
     <div class="hampden-photo" style="position:absolute;left:0;top:0;width:${W}px;height:${H}px;background-size:auto 100%;background-position:52% 100%"></div>
     <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,8,18,.8) 0%,rgba(4,8,18,.3) 30%,rgba(4,8,18,.12) 58%,rgba(4,8,18,.72) 100%)"></div>
-    <div style="position:absolute;inset:0;clip-path:polygon(0 0,650px 0,430px ${H}px,0 ${H}px);background:linear-gradient(165deg,${css(redL, .5)} 0%,${css(red, .36)} 45%,${css(redD, .5)} 100%)"></div>
-    <div style="position:absolute;inset:0;clip-path:polygon(672px 0,${W}px 0,${W}px ${H}px,452px ${H}px);background:linear-gradient(195deg,${css(ocL, .48)} 0%,${css(oc, .36)} 45%,${css(ocD, .55)} 100%)"></div>
+    <div style="position:absolute;inset:0;clip-path:polygon(0 0,650px 0,430px ${H}px,0 ${H}px);background:linear-gradient(165deg,${leftIsOwn ? css(redL, .5) : css(ocL, .48)} 0%,${leftIsOwn ? css(red, .36) : css(oc, .36)} 45%,${leftIsOwn ? css(redD, .5) : css(ocD, .55)} 100%)"></div>
+    <div style="position:absolute;inset:0;clip-path:polygon(672px 0,${W}px 0,${W}px ${H}px,452px ${H}px);background:linear-gradient(195deg,${leftIsOwn ? css(ocL, .48) : css(redL, .5)} 0%,${leftIsOwn ? css(oc, .36) : css(red, .36)} 45%,${leftIsOwn ? css(ocD, .55) : css(redD, .5)} 100%)"></div>
     <div style="position:absolute;inset:0;clip-path:polygon(650px 0,672px 0,452px ${H}px,430px ${H}px);background:#fff;filter:drop-shadow(0 0 18px #fff)"></div>
     <svg width="${W}" height="${H}" style="position:absolute;left:0;top:0"><defs><linearGradient id="adRay" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
       <polygon points="60,0 190,0 520,980 330,980" fill="url(#adRay)" opacity=".5"/><polygon points="330,0 440,0 760,900 600,900" fill="url(#adRay)" opacity=".38"/>
       <polygon points="1020,0 900,0 560,980 760,980" fill="url(#adRay)" opacity=".5"/><polygon points="760,0 650,0 380,900 530,900" fill="url(#adRay)" opacity=".3"/>${sparks}</svg>
-    <div style="position:absolute;left:-80px;top:70px;width:1240px;height:96px;transform:rotate(-7deg);background:linear-gradient(90deg,${css(red, .9)} 0%,${css(red, .9)} 48%,${css(oc, .9)} 52%,${css(oc, .9)} 100%);border-top:3px solid rgba(255,255,255,.8);border-bottom:3px solid rgba(255,255,255,.8);z-index:2"></div>
+    <div style="position:absolute;left:-80px;top:70px;width:1240px;height:96px;transform:rotate(-7deg);background:linear-gradient(90deg,${css(leftIsOwn ? red : oc, .9)} 0%,${css(leftIsOwn ? red : oc, .9)} 48%,${css(leftIsOwn ? oc : red, .9)} 52%,${css(leftIsOwn ? oc : red, .9)} 100%);border-top:3px solid rgba(255,255,255,.8);border-bottom:3px solid rgba(255,255,255,.8);z-index:2"></div>
     <div style="position:absolute;left:0;top:14px;width:${W}px;text-align:center;z-index:6"><div ${fit(1000, 90)} style="${F}display:inline-block;white-space:nowrap;font-weight:900;font-size:176px;line-height:1;letter-spacing:-5px;text-transform:uppercase;transform:skewX(-12deg) rotate(-5deg);color:#fff;text-shadow:7px 7px 0 ${css(redD)},-4px -3px 0 rgba(220,38,38,.9),0 0 46px rgba(255,255,255,.4)">MATCHDAY</div></div>
     <div style="position:absolute;left:0;top:222px;width:${W}px;text-align:center;z-index:6"><div ${fit(780, 24)} style="${F}display:inline-block;white-space:nowrap;background:linear-gradient(#27272a,#09090b);border:4px solid #facc15;padding:7px 52px;font-weight:900;font-size:48px;line-height:1.1;letter-spacing:.05em;text-transform:uppercase;color:#facc15;transform:skewX(-10deg) rotate(-2deg);box-shadow:0 0 30px rgba(250,204,21,.55)">${lgEsc(d.competitionLabel || 'League Game')}</div></div>
-    ${teamBlock(own, rowOwn, 285, 335, -6, css(red), css(redD), css(red, .6))}
-    ${teamBlock(opp, rowOpp, 795, 300, 6, css(oc), css(ocD), css(ocL, .55))}
+    ${teamBlock(lTeam, rowL, 285, 335, -6, leftIsOwn ? css(red) : css(oc), leftIsOwn ? css(redD) : css(ocD), leftIsOwn ? css(red, .6) : css(ocL, .55))}
+    ${teamBlock(rTeam, rowR, 795, 300, 6, leftIsOwn ? css(oc) : css(red), leftIsOwn ? css(ocD) : css(redD), leftIsOwn ? css(ocL, .55) : css(red, .6))}
     <svg viewBox="-190 -190 380 380" width="330" height="330" style="position:absolute;left:375px;top:365px;z-index:7;transform:rotate(9deg);filter:drop-shadow(0 10px 18px rgba(0,0,0,.65))"><defs><linearGradient id="adBurst" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fde047"/><stop offset="1" stop-color="#ea580c"/></linearGradient></defs><polygon points="${burstPts}" fill="url(#adBurst)" stroke="#fff" stroke-width="7" stroke-linejoin="round"/></svg>
     <div style="position:absolute;left:0;top:446px;width:${W}px;text-align:center;z-index:8;${F}font-weight:900;font-size:150px;line-height:1;font-style:italic;transform:skewX(-10deg) rotate(-5deg);color:#fff;text-shadow:6px 6px 0 #111827,0 0 24px rgba(0,0,0,.45)">VS</div>
     <div style="position:absolute;left:50px;top:918px;width:980px;height:116px;box-sizing:border-box;background:linear-gradient(90deg,rgba(2,6,23,.92),rgba(15,23,42,.88));border:3px solid #facc15;border-radius:14px;display:flex;align-items:center;z-index:9;transform:rotate(-1.6deg);box-shadow:0 14px 30px rgba(0,0,0,.55);${F}">
@@ -3084,6 +3087,11 @@ function lgAdvBuildHTMLClassic(d, comment, oppRGB) {
   const venue = String(d.fixtureVenue || '').trim() || 'Venue TBC';
   const rowOwn = [d.homeRow, d.awayRow].find(r => r && r.team === own);
   const rowOpp = [d.homeRow, d.awayRow].find(r => r && r.team === opp);
+  const lTeam = d.fixture.home, rTeam = d.fixture.away, leftIsOwn = d.fixture.home === own;
+  const rowL = [d.homeRow, d.awayRow].find(r => r && r.team === lTeam);
+  const rowR = [d.homeRow, d.awayRow].find(r => r && r.team === rTeam);
+  const redGradL = 'linear-gradient(160deg,#f87171 0%,#b91c1c 38%,#450a0a 100%)', redGradR = 'linear-gradient(200deg,#f87171 0%,#b91c1c 40%,#450a0a 100%)';
+  const oppGradL = `linear-gradient(160deg,${css(ocL)} 0%,${css(oc)} 38%,${css(ocD)} 100%)`, oppGradR = `linear-gradient(200deg,${css(ocL)} 0%,${css(oc)} 40%,${css(ocD)} 100%)`;
   const F = "font-family:Montserrat,Inter,Arial,sans-serif;";
   const fit = (max, min) => `data-fit="${max}:${min}"`;
   const streaks = Array.from({ length: 34 }, (_, i) => {
@@ -3098,28 +3106,28 @@ function lgAdvBuildHTMLClassic(d, comment, oppRGB) {
   const nameBlock = (team, sub, cx, glow) => `<div style="position:absolute;left:${cx - 240}px;top:652px;width:480px;text-align:center">
       <div ${fit(460, 26)} style="${F}display:inline-block;white-space:nowrap;font-weight:900;font-size:52px;line-height:1.05;text-transform:uppercase;text-shadow:0 4px 10px rgba(0,0,0,.6)">${lgEsc(team)}</div>
       <div style="margin:8px auto 0;display:inline-block;${F}font-weight:800;font-size:24px;letter-spacing:.3em;color:#e5e7eb;padding-bottom:6px;border-bottom:4px solid ${glow}">${sub}</div></div>`;
-  const band = (rowOwn || rowOpp) ? `<div style="position:absolute;left:-120px;top:808px;width:1320px;height:118px;transform:rotate(-4deg);background:linear-gradient(90deg,#7f1d1d 0%,#dc2626 34%,${css(ocD)} 62%,${css(oc)} 100%);border-top:4px solid #facc15;border-bottom:4px solid #facc15;box-shadow:0 10px 30px rgba(0,0,0,.55);z-index:2">
+  const band = (rowL || rowR) ? `<div style="position:absolute;left:-120px;top:808px;width:1320px;height:118px;transform:rotate(-4deg);background:${leftIsOwn ? `linear-gradient(90deg,#7f1d1d 0%,#dc2626 34%,${css(ocD)} 62%,${css(oc)} 100%)` : `linear-gradient(90deg,${css(oc)} 0%,${css(ocD)} 38%,#dc2626 66%,#7f1d1d 100%)`};border-top:4px solid #facc15;border-bottom:4px solid #facc15;box-shadow:0 10px 30px rgba(0,0,0,.55);z-index:2">
       <div style="position:absolute;left:175px;right:175px;top:0;bottom:0;display:flex;align-items:center;justify-content:space-between;${F}">
-        <div style="width:340px;text-align:left;white-space:nowrap"><span style="font-weight:900;font-size:54px;color:#facc15">${rowOwn ? lgOrdinal(rowOwn.pos).toUpperCase() : '-'}</span> <span ${fit(215, 15)} style="display:inline-block;vertical-align:middle;font-weight:800;font-size:25px;text-transform:uppercase">${lgEsc(own)}<br><span style="font-weight:600;font-size:20px;color:#fde68a">${rowOwn ? rowOwn.pts + ' PTS' : ''}</span></span></div>
+        <div style="width:340px;text-align:left;white-space:nowrap"><span style="font-weight:900;font-size:54px;color:#facc15">${rowL ? lgOrdinal(rowL.pos).toUpperCase() : '-'}</span> <span ${fit(215, 15)} style="display:inline-block;vertical-align:middle;font-weight:800;font-size:25px;text-transform:uppercase">${lgEsc(lTeam)}<br><span style="font-weight:600;font-size:20px;color:#fde68a">${rowL ? rowL.pts + ' PTS' : ''}</span></span></div>
         <div style="flex:none;background:#0b1020;border:3px solid #facc15;border-radius:999px;padding:8px 18px;font-weight:900;font-size:20px;letter-spacing:.1em;white-space:nowrap;color:#facc15">LEAGUE POSITIONS</div>
-        <div style="width:340px;text-align:right;white-space:nowrap"><span ${fit(215, 15)} style="display:inline-block;vertical-align:middle;font-weight:800;font-size:25px;text-transform:uppercase;text-align:right">${lgEsc(opp)}<br><span style="font-weight:600;font-size:20px;color:#fde68a">${rowOpp ? rowOpp.pts + ' PTS' : ''}</span></span> <span style="font-weight:900;font-size:54px;color:#facc15">${rowOpp ? lgOrdinal(rowOpp.pos).toUpperCase() : '-'}</span></div>
+        <div style="width:340px;text-align:right;white-space:nowrap"><span ${fit(215, 15)} style="display:inline-block;vertical-align:middle;font-weight:800;font-size:25px;text-transform:uppercase;text-align:right">${lgEsc(rTeam)}<br><span style="font-weight:600;font-size:20px;color:#fde68a">${rowR ? rowR.pts + ' PTS' : ''}</span></span> <span style="font-weight:900;font-size:54px;color:#facc15">${rowR ? lgOrdinal(rowR.pos).toUpperCase() : '-'}</span></div>
       </div></div>` : '';
   return `<div id="lgAdvRoot" style="position:relative;width:${W}px;height:${H}px;overflow:hidden;background:#060a14;color:#fff;font-family:Inter,Arial,sans-serif">
     <div class="hampden-photo" style="position:absolute;left:0;top:0;width:${W}px;height:${H}px;background-size:cover;background-position:52% 50%"></div>
     <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,8,18,.78) 0%,rgba(4,8,18,.3) 32%,rgba(4,8,18,.12) 60%,rgba(4,8,18,.7) 100%)"></div>
-    <div style="position:absolute;left:0;top:0;width:${W}px;height:${H}px;clip-path:polygon(0 0,650px 0,370px ${H}px,0 ${H}px);background:linear-gradient(160deg,#f87171 0%,#b91c1c 38%,#450a0a 100%);opacity:.6"></div>
-    <div style="position:absolute;left:0;top:0;width:${W}px;height:${H}px;clip-path:polygon(670px 0,1080px 0,1080px ${H}px,390px ${H}px);background:linear-gradient(200deg,${css(ocL)} 0%,${css(oc)} 40%,${css(ocD)} 100%);opacity:.6"></div>
+    <div style="position:absolute;left:0;top:0;width:${W}px;height:${H}px;clip-path:polygon(0 0,650px 0,370px ${H}px,0 ${H}px);background:${leftIsOwn ? redGradL : oppGradL};opacity:.6"></div>
+    <div style="position:absolute;left:0;top:0;width:${W}px;height:${H}px;clip-path:polygon(670px 0,1080px 0,1080px ${H}px,390px ${H}px);background:${leftIsOwn ? oppGradR : redGradR};opacity:.6"></div>
     <svg width="${W}" height="1060" style="position:absolute;left:0;top:0">${streaks}</svg>
     <div style="position:absolute;left:0;top:0;width:${W}px;height:${H}px;background:radial-gradient(ellipse at 50% 38%,rgba(6,10,20,0) 40%,rgba(6,10,20,.5) 100%)"></div>
     <div style="position:absolute;left:-60px;top:760px;width:260px;height:260px;background:radial-gradient(circle,rgba(255,255,255,.55) 0%,rgba(255,255,255,0) 65%)"></div>
     <div style="position:absolute;left:880px;top:760px;width:260px;height:260px;background:radial-gradient(circle,rgba(255,255,255,.55) 0%,rgba(255,255,255,0) 65%)"></div>
     <div style="position:absolute;left:0;top:22px;width:${W}px;text-align:center;z-index:3"><div ${fit(980, 80)} style="${F}display:inline-block;white-space:nowrap;font-weight:900;font-size:168px;line-height:1;letter-spacing:-4px;text-transform:uppercase;transform:skewX(-10deg) rotate(-3deg);text-shadow:0 8px 0 rgba(0,0,0,.5),0 0 38px rgba(255,255,255,.28),-4px -2px 0 rgba(220,38,38,.9)">MATCHDAY</div></div>
     <div style="position:absolute;left:0;top:206px;width:${W}px;text-align:center;z-index:3"><div ${fit(760, 26)} style="${F}display:inline-block;white-space:nowrap;background:linear-gradient(#18181b,#0a0a0a);border:5px solid #facc15;padding:8px 54px;font-weight:900;font-size:50px;line-height:1.1;letter-spacing:.04em;text-transform:uppercase;color:#facc15;transform:skewX(-8deg);box-shadow:0 0 28px rgba(250,204,21,.45)">${lgEsc(d.competitionLabel || 'League Game')}</div></div>
-    <div style="position:absolute;left:100px;top:322px;width:340px;height:320px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 12px 22px rgba(0,0,0,.6))">${lgSlideBadge(own, 320)}</div>
-    <div style="position:absolute;left:640px;top:322px;width:340px;height:320px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 12px 22px rgba(0,0,0,.6))">${lgSlideBadge(opp, 320)}</div>
+    <div style="position:absolute;left:100px;top:322px;width:340px;height:320px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 12px 22px rgba(0,0,0,.6))">${lgSlideBadge(lTeam, 320)}</div>
+    <div style="position:absolute;left:640px;top:322px;width:340px;height:320px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 12px 22px rgba(0,0,0,.6))">${lgSlideBadge(rTeam, 320)}</div>
     <div style="position:absolute;left:0;top:405px;width:${W}px;text-align:center;${F}font-weight:900;font-size:140px;line-height:1;font-style:italic;transform:skewX(-8deg);text-shadow:0 6px 0 rgba(0,0,0,.5),0 0 30px rgba(255,255,255,.35)">VS</div>
-    ${nameBlock(own, ownAtHome ? 'HOME' : 'AWAY', 270, '#ef4444')}
-    ${nameBlock(opp, ownAtHome ? 'AWAY' : 'HOME', 810, css(ocL))}
+    ${nameBlock(lTeam, 'HOME', 270, leftIsOwn ? '#ef4444' : css(ocL))}
+    ${nameBlock(rTeam, 'AWAY', 810, leftIsOwn ? css(ocL) : '#ef4444')}
     ${band}
     <div style="position:absolute;left:60px;top:948px;width:960px;height:112px;box-sizing:border-box;background:rgba(2,6,23,.84);border:2px solid rgba(255,255,255,.2);border-radius:14px;display:flex;align-items:center;z-index:3;${F}">
       <div style="width:330px;display:flex;align-items:center;gap:14px;padding-left:24px;box-sizing:border-box">${icCal}<div style="min-width:0;white-space:nowrap"><div style="font-size:21px;font-weight:700;letter-spacing:.06em;color:#cbd5e1;text-transform:uppercase">${lgEsc(dp.weekday)}</div><div ${fit(230, 20)} style="display:inline-block;font-size:34px;font-weight:900;text-transform:uppercase;line-height:1.1;color:#facc15">${lgEsc(dp.dayMonth)}</div></div></div>
@@ -3165,7 +3173,11 @@ async function lgAdvRenderPNG(d, comment, style) {
     return await htmlToImage.toPng(root, opts);
   } finally { host.remove(); }
 }
+function lgAdvertAllowed() {
+  return typeof isUnlocked === 'function' && isUnlocked() && !isParentLeagueView() && !(lg.mode === 'online' && !lg.admin);
+}
 function lgOpenAdvertDialog() {
+  if (!lgAdvertAllowed()) { alert('Only the administrator can generate the match advert. Unlock with your administrator token first.'); return; }
   const d = window.lgThisWeekExport;
   if (!d) { alert('There is no upcoming fixture to create an advert for.'); return; }
   if (!window.htmlToImage) { alert('The image tools have not loaded. Please check your connection and try again.'); return; }
@@ -3323,7 +3335,7 @@ function lgRenderThisWeekMatch() {
       <div><h3 class="font-sports font-extrabold text-sm text-white uppercase tracking-wider"><i class="fa-solid fa-calendar-days text-red-500 mr-1.5"></i> This Week's Match</h3>
         <p class="text-[11px] text-slate-400 mt-0.5">Next scheduled Kildrum league fixture</p></div>
       <span class="inline-block mx-auto sm:mx-0 sm:absolute sm:left-1/2 sm:-translate-x-1/2 px-3 py-0.5 bg-red-600/90 text-white font-sports font-black text-[10px] sm:text-xs tracking-widest uppercase rounded shadow-sm">${lgEsc(competitionLabel || 'CLYFA LEAGUE GAME')}</span>
-      <div class="flex flex-wrap items-center gap-2"><button type="button" id="lgThisWeekImgBtn" onclick="lgDownloadThisWeekImage()" title="Download a single landscape image of this section to share on WhatsApp" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-red-600 hover:bg-red-500 text-white font-sports font-bold text-[10px] sm:text-xs uppercase tracking-wider shadow-sm"><i class="fa-solid fa-download"></i> Download image</button><button type="button" id="lgAdvertBtn" onclick="lgOpenAdvertDialog()" title="Create a portrait match announcement poster for Facebook" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-900 font-sports font-bold text-[10px] sm:text-xs uppercase tracking-wider shadow-sm"><i class="fa-solid fa-bullhorn"></i> Generate next match advert</button></div>
+      <div class="flex flex-wrap items-center gap-2"><button type="button" id="lgThisWeekImgBtn" onclick="lgDownloadThisWeekImage()" title="Download a single landscape image of this section to share on WhatsApp" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-red-600 hover:bg-red-500 text-white font-sports font-bold text-[10px] sm:text-xs uppercase tracking-wider shadow-sm"><i class="fa-solid fa-download"></i> Download image</button><button type="button" id="lgAdvertBtn" onclick="lgOpenAdvertDialog()" style="${lgAdvertAllowed() ? '' : 'display:none'}" title="Create a portrait match announcement poster for Facebook" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-900 font-sports font-bold text-[10px] sm:text-xs uppercase tracking-wider shadow-sm"><i class="fa-solid fa-bullhorn"></i> Generate next match advert</button></div>
     </div>
     <div class="bg-slate-950 border border-slate-800 rounded-lg p-3 sm:p-4">
       <div class="flex items-center justify-between gap-2 sm:gap-4">
@@ -4532,6 +4544,8 @@ function applyLock() {
   });
   const manageButton = document.querySelector('[data-lg="manage"]');
   if (manageButton) manageButton.classList.toggle('hidden', locked);
+  const advertBtn = document.getElementById('lgAdvertBtn');
+  if (advertBtn) advertBtn.style.display = (!locked && !(typeof lg !== 'undefined' && lg.mode === 'online' && !lg.admin)) ? '' : 'none';
   const saveResultBtn = document.getElementById('lgSaveResultBtn');
   if (saveResultBtn) saveResultBtn.classList.toggle('hidden', locked || (typeof lg !== 'undefined' && lg.mode === 'online' && !lg.admin));
   const onLeague = document.getElementById('tabContentLeague').classList.contains('hidden') === false;
